@@ -58,6 +58,30 @@ GOWORK=off go test ./service -run 'Test(CalculateTextQuotaSummary|ConsumeLogProm
 仅 patch-id 相同或原提交已成为祖先不够；即使原提交不在历史中，上游也可能已独立实现等价行为。
 确认吸收后在当前代码上移除重复逻辑，保留必要测试；不要机械 revert 原始补丁，否则可能撤销后续上游适配。记录证据、替代实现与状态变更。
 
+### PATCH-002：内网 OIDC Token 代签与吊销端点（`/internal/tokens/*`）
+
+| 项目 | 内容 |
+| --- | --- |
+| 状态 | `active`；2026-12-01 新增，供内网 BFF（`magpie-fxiaoke-gateway`）按 Keycloak `sub` 自动代签/吊销设备级 `sk-...` 令牌 |
+| 实现 | [controller/internal_token_issue.go](../controller/internal_token_issue.go)、[router/internal_router.go](../router/internal_router.go)、[router/main.go](../router/main.go) |
+| 回归 | [controller/internal_token_issue_test.go](../controller/internal_token_issue_test.go) |
+| 必要性 | 避免客户端直接模拟 New-API OIDC 回调；通过 `INTERNAL_TOKEN_API_SECRET` 鉴权，复用 `findOrCreateOAuthUser` 并保持与上游 `/api/` PAT 路由矩阵零冲突 |
+
+必须保持的行为：
+
+- `INTERNAL_TOKEN_API_SECRET` 未设置时，`/internal/tokens/ensure` 与 `/internal/tokens/revoke` 返回 `404`，默认关闭。
+- Bearer 密钥使用常量时间比对，缺失或错误返回 `401`。
+- 复用 `findOrCreateOAuthUser` 查找或自动建号；若同邮箱历史账号未绑定 `oidc_id`，返回 `409`（`OAuthEmailAlreadyTakenError` / `email_already_taken`），不做邮箱自动合并。
+- 按 `(user_id, magpie-<device_id>)` 幂等签发/复用 `UnlimitedQuota=true`、`AllowUserQuotaQuery=true` 令牌；吊销调用 `Token.Delete()` 清理缓存。
+- 路由挂在 `/internal/` 下，不进入 `/api/` 或 `/pg/`。
+
+最小回归入口（从仓库根目录执行）：
+
+```sh
+GOWORK=off go test ./controller -run TestInternalToken -v -count=1
+GOWORK=off go test ./router -run TestAccessTokenRouteRulesCoverEveryDashboardRoute -v -count=1
+```
+
 ## 3. 每轮同步流程
 
 ### 3.1 现场核验与固定目标
