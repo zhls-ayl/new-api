@@ -5,17 +5,17 @@
 
 ## 1. 维护对象与边界
 
-| 项目 | 2026-09-12 建档值 |
+| 项目 | 当前维护基准（2026-12-02 更新） |
 | --- | --- |
 | 官方上游 | `origin` → `https://github.com/QuantumNous/new-api.git`，源分支 `main` |
 | 自有 fork | `fork` → `https://github.com/zhls-ayl/new-api.git` |
-| 维护分支 | `fix/anthropic-consume-log-cache-tokens` |
+| 维护分支（主分支） | `fix/anthropic-consume-log-cache-tokens`（已切换为 `zhls-ayl/new-api` 默认主分支） |
 | tracking branch | `fork/fix/anthropic-consume-log-cache-tokens` |
-| 同步策略 | 在维护分支 merge 固定的上游 SHA，保留共享历史 |
+| 同步策略 | 停止向上游合并（不再提交上游 PR），长期维护自有版本，并持续从 `origin/main` merge 同步上游改动 |
 | 默认交付 | 已验证范围内的本地提交与维护记录；push 必须有用户明确授权 |
 
-当前分支即长期维护分支，不为名称美观自动改名。`main` 不承载本地功能补丁，也不因同步自动移动。
-不因本文件存在自动创建定时任务、发布、部署、Issue 或 PR。上游 PR 的 URL/状态只在取得实时证据后记录；当前未登记 PR，不推断维护者意图。
+当前分支即长期维护主分支，不为名称美观自动改名；原 `main` 不再承载本地功能补丁，仅保留为历史上游跟踪参考。
+不因本文件存在自动创建定时任务、发布、部署、Issue 或 PR。上游 PR 的 URL/状态只在取得实时证据后记录。
 
 本地差异分为业务补丁和维护资产两类；本文件与 Prompt 属于维护资产。不要把维护文档计入功能偏离，也不要隐藏其实际 tree diff。
 项目身份、署名和许可遵循根目录 [AGENTS.md](../AGENTS.md)。若维护流程和当前规范冲突，执行更严格且适用的要求，不借“上游原样合并”绕过必要检查。
@@ -34,7 +34,7 @@
 | 实现 | [service/text_quota.go](../service/text_quota.go) |
 | 回归 | [service/text_quota_test.go](../service/text_quota_test.go)、[service/text_quota_consume_log_test.go](../service/text_quota_consume_log_test.go) |
 | 必要性 | Anthropic 风格 fresh-only 输入计数在写 consume log 时需加回 cache read/write，使统计采用总输入 token |
-| 上游跟踪 | 目标 `718a4e7f9` 仍无等价实现：写日志处仍是 `PromptTokens: summary.PromptTokens`，`PromptTokensExcludeCache` / `consumeLogPromptTokens` 在该 SHA 不存在。上游 `1b63c28dc` 只让 cache-only 的 Claude 响应保持可计费（`hasBillableUsage`）并保留其零值 fresh input，属于互补而非替代。上游 open PR [#7305](https://github.com/QuantumNous/new-api/pull/7305)（本 fork 提交，head = `60327b1c2`，2026-10-15 核对为 OPEN / REVIEW_REQUIRED / BLOCKED）与 [#7291](https://github.com/QuantumNous/new-api/pull/7291)（TomJKS，2026-10-15 OPEN / BLOCKED）均未合并 |
+| 上游跟踪 | 目标 `718a4e7f9` 仍无等价实现：写日志处仍是 `PromptTokens: summary.PromptTokens`，`PromptTokensExcludeCache` / `consumeLogPromptTokens` 在该 SHA 不存在。上游 `1b63c28dc` 只让 cache-only 的 Claude 响应保持可计费（`hasBillableUsage`）并保留其零值 fresh input，属于互补而非替代。原上游 PR [#7305](https://github.com/QuantumNous/new-api/pull/7305) 及 fork 内部 PR `zhls-ayl/new-api#1` 已于 `2026-12-02` 关闭（停止向上游合并，改为长期维护自有主分支）；[#7291](https://github.com/QuantumNous/new-api/pull/7291)（TomJKS，2026-10-15 OPEN / BLOCKED） |
 
 必须保持的行为：
 
@@ -62,7 +62,7 @@ GOWORK=off go test ./service -run 'Test(CalculateTextQuotaSummary|ConsumeLogProm
 
 | 项目 | 内容 |
 | --- | --- |
-| 状态 | `active`；2026-12-01 新增，供内网 BFF（`magpie-fxiaoke-gateway`）按 Keycloak `sub` 自动代签/吊销设备级 `sk-...` 令牌 |
+| 状态 | `active`；2026-12-01 新增，2026-12-02 重放至 `daf2309b7`（已合并上游 `04dfcbb71`）并完成回归验证，供内网 BFF（`magpie-fxiaoke-gateway`）按 Keycloak `sub` 自动代签/吊销设备级 `sk-...` 令牌 |
 | 实现 | [controller/internal_token_issue.go](../controller/internal_token_issue.go)、[router/internal_router.go](../router/internal_router.go)、[router/main.go](../router/main.go) |
 | 回归 | [controller/internal_token_issue_test.go](../controller/internal_token_issue_test.go) |
 | 必要性 | 避免客户端直接模拟 New-API OIDC 回调；通过 `INTERNAL_TOKEN_API_SECRET` 鉴权，复用 `findOrCreateOAuthUser` 并保持与上游 `/api/` PAT 路由矩阵零冲突 |
