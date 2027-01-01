@@ -13,7 +13,7 @@ This is an AI API gateway/proxy built with Go. It aggregates 40+ upstream AI pro
 - **Databases**: SQLite, MySQL, PostgreSQL for the primary database (all three must be supported); a separately configured log database also supports ClickHouse
 - **Cache**: Redis (go-redis) + in-memory cache
 - **Auth**: Browser sessions, API tokens and personal access tokens, JWT, WebAuthn/Passkeys, TOTP, OAuth/OIDC; Casbin authorization in `service/authz/`
-- **Extensions**: JavaScript task plugins executed by moejs; Electron desktop wrapper
+- **Extensions**: JavaScript task plugins executed by moejs
 - **Frontend package manager**: Bun (preferred over npm/yarn/pnpm)
 
 ## Architecture
@@ -23,7 +23,7 @@ This is an AI API gateway/proxy built with Go. It aggregates 40+ upstream AI pro
 - `tokenkit/` is an independent Go module for text and image token counting and estimation; request parsing, file loading, and billing stay in the host.
 - `pluginkit/` is an independent Go module for the plugin API v1 contract, its documents, the plugin utilities and the moejs execution layer; `pkg/jsplugin/` keeps the registry, routing and CLI and re-exports pluginkit's names.
 - JavaScript task plugins live in `plugins/tasks/`, run through `pluginkit/` and `pkg/jsplugin/`, and integrate with host task polling and settlement.
-- `web/` is the React frontend (see `web/AGENTS.md`); `electron/` is the desktop wrapper.
+- `web/` is the React frontend (see `web/AGENTS.md`).
 
 ## Internationalization (i18n)
 
@@ -94,6 +94,13 @@ This is an AI API gateway/proxy built with Go. It aggregates 40+ upstream AI pro
 Do NOT directly import or call `encoding/json` in business code. `json.RawMessage`, `json.Number`, and other type definitions from `encoding/json` may still be referenced as types, but actual marshal/unmarshal calls must go through `common.*`.
 
 Inside `relaykit/`, use `kitutil.*` from `relaykit/relayconvert/kitutil/json.go`, never host `common`. Inside `pluginkit/`, use the functions in `pluginkit/json.go`. Direct encoder calls belong only in codec implementations.
+
+**Incoming request targets and base-URL joining:** Distinguish between serializing an incoming request target for forwarding/redirects and matching routes:
+
+- When serializing an incoming `*http.Request` target into an upstream URL, redirect target, or `RequestURI`, root-module code MUST use `common.RequestRelativeURL(u *url.URL) string` in `common/gin.go` (returns only the single-leading-slash escaped path and optional query string, discarding scheme, userinfo, host, opaque data, and fragment).
+- When appending a relative request path onto a base URL, MUST use `common.JoinBaseURLAndRequestPath(baseURL, requestPath string) string` (also enforced inside `relaycommon.GetFullRequestURL`), which guarantees a leading `/` on any non-empty suffix.
+- For route-prefix and path matching, use the decoded `c.Request.URL.Path` (matching Gin's router), not escaped `RequestRelativeURL` and not raw `c.Request.RequestURI`. For individual query parameters, use `c.Query(...)` / `c.Request.URL.Query()`.
+- Do NOT use `c.Request.URL.String()`, `c.Request.URL.RequestURI()`, or raw `c.Request.RequestURI` to build upstream URLs or redirect targets, and do NOT concatenate client-derived paths onto a base URL with raw `fmt.Sprintf("%s%s", ...)` or `baseURL + path`. HTTP/1.1 absolute-form and opaque request targets (such as `a.example://x/v1/...` or `a:@example/...`) carry scheme, authority, or opaque segments that can hijack the upstream or redirect host. Raw `c.Request.RequestURI` may only be read for sanitized diagnostic logging.
 
 **Database compatibility:** All database code MUST work with SQLite, MySQL >= 5.7.8, and PostgreSQL >= 9.6 simultaneously.
 
